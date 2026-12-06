@@ -38,6 +38,7 @@ interface Exports {
   write_state(): void;
   step(): void;
   elapsed_nops(): number;
+  elapsed_t_states(): number;
   text_ptr(): number;
   disassemble(pc: number, bytes: number): number;
 }
@@ -224,5 +225,6 @@ export function createCpu(ports: Ports = NO_PORTS): Cpu {
     },
     step: () => wasm.step(),
     elapsedNops: () => wasm.elapsed_nops(),
+    elapsedTStates: () => wasm.elapsed_t_states(),
   };
 }

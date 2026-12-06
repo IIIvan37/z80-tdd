@@ -72,4 +72,6 @@ export interface Cpu {
    * and each instruction, as on the CPC. A Run counts its NOPs with nops.ts instead (ADR 0002).
    */
   elapsedNops(): number;
+  /** The T-states elapsed since the Cpu was created, as the Z80 user manual gives them, without alignment. */
+  elapsedTStates(): number;
 }

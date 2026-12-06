@@ -48,9 +48,11 @@ interface Case {
   readonly initial: State;
   readonly final: State;
   readonly ports?: readonly (readonly [...Port, "r" | "w"])[];
+  /** One entry per T-state of the instruction. */
+  readonly cycles: readonly unknown[];
 }
 
-/** What a case observes: every register, the internal state, the RAM it lists, and port activity. */
+/** What a case observes: every register, the internal state, the RAM it lists, port activity and T-states. */
 type Observed = Readonly<Record<string, unknown>>;
 
 function registersOf(state: State): Partial<Registers> {
@@ -98,6 +100,7 @@ interface End {
   readonly portWrites: readonly Port[];
   /** Addresses outside the case's RAM list whose byte is no longer zero. */
   readonly strayWrites: readonly number[];
+  readonly tStates: number;
 }
 
 function observe(test: Case, end: End): Observed {
@@ -115,6 +118,7 @@ function observe(test: Case, end: End): Observed {
     portReads: end.portReads,
     portWrites: end.portWrites,
     strayWrites: end.strayWrites,
+    tStates: end.tStates,
   };
 }
 
@@ -127,6 +131,7 @@ function expected(test: Case): Observed {
     portReads: portsOf(test, "r"),
     portWrites: portsOf(test, "w"),
     strayWrites: [],
+    tStates: test.cycles.length,
   });
 }
 
@@ -173,7 +178,9 @@ function caseRunner(): (test: Case) => Observed {
     cpu.setRegisters(registersOf(test.initial));
     cpu.setInternals({ ...internalsOf(test.initial), halted: false });
 
+    const before = cpu.elapsedTStates();
     cpu.step();
+    const tStates = cpu.elapsedTStates() - before;
 
     const { halted: _, ...internals } = cpu.internals();
     const ram = new Map(
@@ -186,6 +193,7 @@ function caseRunner(): (test: Case) => Observed {
       portReads,
       portWrites,
       strayWrites: strayWrites(cpu.memory, test),
+      tStates,
     });
   };
 }

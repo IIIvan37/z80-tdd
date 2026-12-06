@@ -20,6 +20,9 @@ static mut CPU: Option<z80::Cpu> = None;
 /// access, and each instruction, on a multiple of 4 T-states, one NOP.
 static mut CLOCK: u32 = 0;
 
+/// The T-states elapsed, unaligned: the durations of the Z80 user manual.
+static mut T_STATES: u32 = 0;
+
 fn align_clock() {
     unsafe { CLOCK = CLOCK.wrapping_add(3) & !3 }
 }
@@ -51,7 +54,10 @@ impl z80::Bus for Bus {
     }
     fn contend(&mut self, _: u16, _: u32) {}
     fn tick(&mut self, cycles: u32) {
-        unsafe { CLOCK = CLOCK.wrapping_add(cycles) }
+        unsafe {
+            CLOCK = CLOCK.wrapping_add(cycles);
+            T_STATES = T_STATES.wrapping_add(cycles);
+        }
     }
 }
 
@@ -138,6 +144,12 @@ pub extern "C" fn step() {
 #[no_mangle]
 pub extern "C" fn elapsed_nops() -> u32 {
     unsafe { CLOCK / 4 }
+}
+
+/// The T-states elapsed since the instance started, without the CPC's alignment.
+#[no_mangle]
+pub extern "C" fn elapsed_t_states() -> u32 {
+    unsafe { T_STATES }
 }
 
 /// Room for the longest mnemonic `disassemble` writes, such as `LD (IX+$7F),$FF`.
