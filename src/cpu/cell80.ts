@@ -38,6 +38,7 @@ interface Exports {
   write_state(): void;
   step(): void;
   elapsed_nops(): number;
+  elapsed_t_states(): number;
   text_ptr(): number;
   disassemble(pc: number, bytes: number): number;
 }
@@ -224,5 +225,7 @@ export function createCpu(ports: Ports = NO_PORTS): Cpu {
     },
     step: () => wasm.step(),
     elapsedNops: () => wasm.elapsed_nops(),
+    // wasm returns the u32 as a signed i32: >>> 0 keeps it positive past 2^31 T-states.
+    elapsedTStates: () => wasm.elapsed_t_states() >>> 0,
   };
 }
