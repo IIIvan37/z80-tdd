@@ -44,6 +44,10 @@ _Avoid_: Cycle, T-state, tick
 The longest a **Run** may last before the tool stops it and fails the test.
 _Avoid_: Cycle budget, timeout
 
+**T-state**:
+The Z80 unit of time of the Z80 user manual (UM0080), without the CPC's alignment on a **NOP**. The **CPU** counts it for a tutorial to show, never to time a **Run**.
+_Avoid_: Cycle, tick
+
 **Stub**:
 A label or address the test declares so that a **Routine** calling it returns at once, with outputs the test chooses, and each call is recorded.
 _Avoid_: Mock, fake

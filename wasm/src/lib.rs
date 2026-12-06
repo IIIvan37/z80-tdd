@@ -146,7 +146,6 @@ pub extern "C" fn elapsed_nops() -> u32 {
     unsafe { CLOCK / 4 }
 }
 
-/// The T-states elapsed since the instance started, without the CPC's alignment.
 #[no_mangle]
 pub extern "C" fn elapsed_t_states() -> u32 {
     unsafe { T_STATES }

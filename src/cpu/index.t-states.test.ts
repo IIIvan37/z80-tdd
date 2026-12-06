@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { createCpu } from "./index.ts";
+import { createCpu, type Registers } from "./index.ts";
 
 /** The T-states of one step of `code`, run from address 0 with the given registers. */
-function tStatesOf(code: readonly number[], registers = {}) {
+function tStatesOf(
+  code: readonly number[],
+  registers: Partial<Registers> = {},
+) {
   const cpu = createCpu();
   cpu.memory.set(code);
   cpu.setRegisters({ pc: 0, ...registers });
@@ -20,7 +23,7 @@ describe("elapsedTStates", () => {
     ["djnz taken", [0x10, 0xfe], { bc: 0x0200 }, 13],
     ["djnz not taken", [0x10, 0xfe], { bc: 0x0100 }, 8],
     ["ld (ix+n),n", [0xdd, 0x36, 0x01, 0x12], { ix: 0x6000 }, 19],
-  ])("counts %s as the Zilog manual does", (_, code, registers, tStates) => {
+  ])("counts %s as the Z80 user manual does", (_, code, registers, tStates) => {
     expect(tStatesOf(code, registers)).toBe(tStates);
   });
 });

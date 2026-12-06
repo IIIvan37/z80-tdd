@@ -225,6 +225,7 @@ export function createCpu(ports: Ports = NO_PORTS): Cpu {
     },
     step: () => wasm.step(),
     elapsedNops: () => wasm.elapsed_nops(),
-    elapsedTStates: () => wasm.elapsed_t_states(),
+    // wasm returns the u32 as a signed i32: >>> 0 keeps it positive past 2^31 T-states.
+    elapsedTStates: () => wasm.elapsed_t_states() >>> 0,
   };
 }
