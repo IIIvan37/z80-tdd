@@ -23,6 +23,12 @@ static mut CLOCK: u32 = 0;
 /// The T-states elapsed, unaligned: the durations of the Z80 user manual.
 static mut T_STATES: u32 = 0;
 
+/// The most bytes one step writes: `PUSH`, `CALL`, `EX (SP),HL` and `LD (nn),rr` write 2.
+const WRITES_LENGTH: usize = 4;
+
+/// The addresses the last step wrote: their count, then the addresses in order.
+static mut WRITES: [u16; WRITES_LENGTH + 1] = [0; WRITES_LENGTH + 1];
+
 fn align_clock() {
     unsafe { CLOCK = CLOCK.wrapping_add(3) & !3 }
 }
@@ -42,7 +48,15 @@ impl z80::Bus for Bus {
     }
     fn write(&mut self, address: u16, value: u8) {
         align_clock();
-        unsafe { (*addr_of_mut!(MEMORY))[address as usize] = value }
+        unsafe {
+            (*addr_of_mut!(MEMORY))[address as usize] = value;
+            let writes = &mut *addr_of_mut!(WRITES);
+            let count = writes[0] as usize;
+            if count < WRITES_LENGTH {
+                writes[count + 1] = address;
+                writes[0] += 1;
+            }
+        }
     }
     fn input(&mut self, port: u16) -> u8 {
         align_clock();
@@ -73,6 +87,11 @@ pub extern "C" fn memory_ptr() -> *mut u8 {
 #[no_mangle]
 pub extern "C" fn state_ptr() -> *mut u16 {
     addr_of_mut!(STATE) as *mut u16
+}
+
+#[no_mangle]
+pub extern "C" fn writes_ptr() -> *mut u16 {
+    addr_of_mut!(WRITES) as *mut u16
 }
 
 #[no_mangle]
@@ -136,6 +155,7 @@ pub extern "C" fn write_state() {
 
 #[no_mangle]
 pub extern "C" fn step() {
+    unsafe { (*addr_of_mut!(WRITES))[0] = 0 }
     cpu().step(&mut Bus);
     align_clock();
 }

@@ -223,6 +223,80 @@ describe("the Memory changes of a Run", () => {
   });
 });
 
+describe("the Write times of a Run", () => {
+  it("give the NOPs at the end of the instruction that last wrote each byte, even with its own value", async () => {
+    const program = await load({
+      blocks: [
+        {
+          address: 0x4000,
+          // LD A,n lasts 2 NOPs and LD (nn),A 4: the writes end at 6, 10 and 14.
+          bytes: [
+            ...[LD_A_N, 0x55, LD_NN_FROM_A, 0x01, 0x50],
+            ...[LD_NN_FROM_A, 0x03, 0x50, LD_NN_FROM_A, 0x01, 0x50],
+            RET,
+          ],
+        },
+      ],
+      symbols: { write: 0x4000, buffer: 0x5000 },
+    });
+
+    const run = program.run("write");
+
+    expect(run.writeTimes("buffer", 4)).toEqual([undefined, 14, undefined, 10]);
+  });
+
+  it("give both bytes an instruction writes the same end", async () => {
+    const program = await load({
+      blocks: [
+        {
+          address: 0x4000,
+          // LD SP,nn lasts 3 NOPs and PUSH BC 4.
+          bytes: [LD_SP_NN, 0x04, 0x50, PUSH_BC, LD_SP_NN, 0xfe, 0xbf, RET],
+        },
+      ],
+      symbols: { fill: 0x4000 },
+    });
+
+    const run = program.run("fill");
+
+    expect(run.writeTimes(0x5002, 2)).toEqual([7, 7]);
+  });
+
+  it("give a byte a Stub effect wrote the end of the Stub's call", async () => {
+    const program = await load({
+      blocks: [
+        { address: 0x4000, bytes: [CALL_NN, 0x10, 0x40, RET] },
+        { address: 0x4010, bytes: [RET] },
+      ],
+      symbols: { caller: 0x4000, callee: 0x4010, buffer: 0x5000 },
+    });
+
+    const run = program.run("caller", {
+      stubs: [
+        {
+          at: "callee",
+          nops: 10,
+          effect: (_call, memory) => memory.write("buffer", [0x01]),
+        },
+      ],
+    });
+
+    // The CALL lasts 5 NOPs, the Stub 10 more.
+    expect(run.writeTimes("buffer", 1)).toEqual([15]);
+  });
+
+  it("give frozen times", async () => {
+    const program = await load({
+      blocks: [{ address: 0x4000, bytes: [RET] }],
+      symbols: { nothing: 0x4000 },
+    });
+
+    const run = program.run("nothing");
+
+    expect(Object.isFrozen(run.writeTimes(0x5000, 2))).toBe(true);
+  });
+});
+
 describe("the matcher toChangeOnly", () => {
   it("fails on a write one byte past the range, printing that change", async () => {
     const program = await load({
