@@ -110,6 +110,15 @@ export interface Run {
   readonly stubCalls: readonly StubCall[];
   /** The `length` bytes at a label or an address once the Routine has returned. */
   memory(at: LabelOrAddress, length?: number): readonly number[];
+  /**
+   * The Write time of each of the `length` bytes at a label or an address: the NOPs of the Run at the end
+   * of the instruction or Stub call that last wrote it, even with the value it held and on the stack;
+   * undefined if none did.
+   */
+  writeTimes(
+    at: LabelOrAddress,
+    length?: number,
+  ): readonly (number | undefined)[];
 }
 
 /** A Memory change: `before` is the value once the test has written its bytes. */
@@ -184,10 +193,17 @@ export function run(
   for (const { at, bytes } of options.memory ?? []) {
     writeBytes(memory, toAddress(at), bytes, returnAddressAt);
   }
+  const writeTimes = new WriteTimes();
+  let nops = 0;
   const stubMemory: StubMemory = {
     read: (at, length = 1) => bytesAt(memory, toAddress(at), length),
-    write: (at, bytes) =>
-      writeBytes(memory, toAddress(at), bytes, returnAddressAt),
+    write: (at, bytes) => {
+      const address = toAddress(at);
+      writeBytes(memory, address, bytes, returnAddressAt);
+      for (let i = 0; i < bytes.length; i++) {
+        writeTimes.record(address + i, nops);
+      }
+    },
   };
   setState(cpu, { ...options.registers, sp, pc: entry }, options.flags);
 
@@ -196,7 +212,7 @@ export function run(
   const history = new History();
   const failure = (reason: string, registers: Registers, cause?: unknown) =>
     new Error(report(reason, history.lines(loaded), registers), { cause });
-  let nops = 0;
+  const recordWrite = (address: number) => writeTimes.record(address, nops);
   for (
     let before = cpu.registers();
     !hasReturned(before, callerSp);
@@ -246,6 +262,7 @@ export function run(
         cause,
       );
     }
+    cpu.lastWrites(recordWrite);
   }
 
   const registers = Object.freeze(cpu.registers());
@@ -263,6 +280,8 @@ export function run(
     stubCalls: Object.freeze(stubs.calls),
     memory: (at: LabelOrAddress, length = 1) =>
       bytesAt(final, toAddress(at), length),
+    writeTimes: (at: LabelOrAddress, length = 1) =>
+      writeTimes.at(toAddress(at), length),
   });
 }
 
@@ -272,12 +291,38 @@ function bytesAt(
   address: number,
   length: number,
 ): readonly number[] {
+  return wrapped(address, length, (at) => memory[at] ?? 0);
+}
+
+/** The frozen values at the `length` addresses from `address`, which go on at #0000 past #FFFF. */
+function wrapped<T>(
+  address: number,
+  length: number,
+  valueAt: (address: number) => T,
+): readonly T[] {
   // An indexed loop: a Stub effect may read 16 KB at each call.
-  const bytes = new Array<number>(length);
+  const values = new Array<T>(length);
   for (let i = 0; i < length; i++) {
-    bytes[i] = memory[(address + i) & 0xffff] ?? 0;
+    values[i] = valueAt((address + i) & 0xffff);
   }
-  return Object.freeze(bytes);
+  return Object.freeze(values);
+}
+
+/** The Write time of each byte: the NOPs of the Run when it last wrote the byte. */
+class WriteTimes {
+  // -1 until the Run writes the byte.
+  private readonly times = new Int32Array(0x10000).fill(-1);
+
+  record(address: number, nops: number): void {
+    this.times[address & 0xffff] = nops;
+  }
+
+  at(address: number, length: number): readonly (number | undefined)[] {
+    return wrapped(address, length, (at) => {
+      const time = this.times[at] ?? -1;
+      return time < 0 ? undefined : time;
+    });
+  }
 }
 
 /** The text of what a function of the test threw. */

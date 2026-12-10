@@ -39,9 +39,13 @@ interface Exports {
   step(): void;
   elapsed_nops(): number;
   elapsed_t_states(): number;
+  writes_ptr(): number;
   text_ptr(): number;
   disassemble(pc: number, bytes: number): number;
 }
+
+// The slots of WRITES in wasm/src/lib.rs: the count, then up to MAX_WRITES (4) addresses.
+const WRITES_SLOTS = 5;
 
 // The layout of STATE in wasm/src/lib.rs: the 16-bit registers in WORD_REGISTERS
 // order, then the slots of SLOT_OF.
@@ -134,6 +138,12 @@ export function createCpu(ports: Ports = NO_PORTS): Cpu {
     STATE_LENGTH,
   );
 
+  const writes = new Uint16Array(
+    wasm.memory.buffer,
+    wasm.writes_ptr(),
+    WRITES_SLOTS,
+  );
+
   const refreshState = (): Uint16Array => {
     wasm.read_state();
     return state;
@@ -224,6 +234,12 @@ export function createCpu(ports: Ports = NO_PORTS): Cpu {
       wasm.write_state();
     },
     step: () => wasm.step(),
+    lastWrites: (record) => {
+      const count = writes[0] ?? 0;
+      for (let i = 1; i <= count; i++) {
+        record(writes[i] ?? 0);
+      }
+    },
     elapsedNops: () => wasm.elapsed_nops(),
     // wasm returns the u32 as a signed i32: >>> 0 keeps it positive past 2^31 T-states.
     elapsedTStates: () => wasm.elapsed_t_states() >>> 0,
