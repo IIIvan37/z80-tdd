@@ -5,8 +5,9 @@
 
 ## Où on en est
 
-La version 0.2.0 est publiée comme GitHub release, avec son tarball : <https://github.com/IIIvan37/z80-tdd/releases/tag/v0.2.0>.
-Elle apporte FantAMS (PR #6) et les follow-ups (PR #8). Les précédentes : 0.1.0 (2026-10-24), 0.1.1 (2026-11-08, PR #5).
+La version 0.4.0 est publiée comme GitHub release, avec son tarball : <https://github.com/IIIvan37/z80-tdd/releases/tag/v0.4.0>.
+Elle apporte les Write times (`Run.writeTimes`, PR #14) et le compteur de T-states (`Cpu.elapsedTStates`, PR #13).
+Les précédentes : 0.1.0 (2026-10-24), 0.1.1 (2026-11-08, PR #5), 0.2.0 (2026-11-12, PR #9), 0.3.0 (2026-11-27, PR #12).
 z80-tdd n'est pas sur npm (ADR 0009) : un projet CPC l'installe par l'URL du tarball, et l'exemple passe ainsi dans un projet neuf.
 Le dépôt GitHub est public depuis le 2026-10-23. Il a été recréé avec un historique réécrit : les PR #1 à #10 des rapports du 2026-10-23
 appartenaient à l'ancien dépôt, supprimé.
@@ -51,3 +52,4 @@ Cadrer l'étape suivante avec l'utilisateur : aucune n'est prévue.
 - 2026-11-12 · **FantAMS** : label ambigu par la casse (ADR 0006), `fantamsAssembler()` lisant le `.fo` (ADR 0010), revue, PR #6.
 - 2026-11-12 · **follow-ups** : PR #7 (pas de npm), source absent, EQU signé, `nops.ts` contre l'horloge cell80, revue, PR #8.
 - 2026-11-12 · **release 0.2.0** : PR #9, release `v0.2.0` et son tarball, vérifié dans un projet neuf.
+- 2026-12-10 · **release 0.4.0** : Write times (PR #14) pour les tests de course au faisceau, après les T-states (PR #13).
