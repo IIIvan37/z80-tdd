@@ -117,7 +117,8 @@ export interface Run {
   /**
    * The Write time of each of the `length` bytes at a label or an address: the NOPs of the Run at the end
    * of the instruction or Stub call that last wrote it, even with the value it held and on the stack;
-   * undefined if none did.
+   * undefined if none did. At #4000-#7FFF, the bytes `memory()` gives: a write in a bank hidden at the end
+   * has no Write time there.
    */
   writeTimes(
     at: LabelOrAddress,
@@ -201,7 +202,8 @@ export function run(
   const cpu = createCpu(ports);
   const memory = cpu.memory;
   memory.set(loaded.bytes);
-  banks = new RamBanks(memory, loaded.banks);
+  const writeTimes = new WriteTimes();
+  banks = new RamBanks(memory, writeTimes.times, loaded.banks);
 
   const callerSp = options.registers?.sp ?? loaded.sp;
   const sp = (callerSp - 2) & 0xffff;
@@ -209,7 +211,6 @@ export function run(
   for (const { at, bytes } of options.memory ?? []) {
     writeBytes(memory, toAddress(at), bytes, returnAddressAt);
   }
-  const writeTimes = new WriteTimes();
   let nops = 0;
   const stubMemory: StubMemory = {
     read: (at, length = 1) => bytesAt(memory, toAddress(at), length),
@@ -272,7 +273,7 @@ export function run(
     const refusal = step(cpu);
     if (refusal instanceof BankRefusal) {
       throw failure(
-        `The Routine ${refusal.message} at ${hex(before.pc)}: z80-tdd shows #C0 and #C4 to #C7 only`,
+        `The Routine ${refusal.message} at ${hex(before.pc)}: ${refusal.why}`,
         before,
       );
     }
@@ -334,8 +335,8 @@ function wrapped<T>(
 
 /** The Write time of each byte: the NOPs of the Run when it last wrote the byte. */
 class WriteTimes {
-  // -1 until the Run writes the byte.
-  private readonly times = new Int32Array(0x10000).fill(-1);
+  // -1 until the Run writes the byte. RamBanks swaps #4000-#7FFF with the bank shown.
+  readonly times = new Int32Array(0x10000).fill(-1);
 
   record(address: number, nops: number): void {
     this.times[address & 0xffff] = nops;

@@ -6,6 +6,24 @@ import { fantamsAssembler } from "./index.ts";
 
 const FIXTURES = join(import.meta.dirname, "fixtures-fantams");
 
+/** Runs `test` with the path of a fake fantams that, called as `fantams <source> -o <object>`, writes `object`. */
+async function withFakeFantams(
+  object: string,
+  test: (fake: string) => Promise<void>,
+): Promise<void> {
+  const dir = await mkdtemp(join(tmpdir(), "z80-tdd-fake-fantams-"));
+  try {
+    const fake = join(dir, "fantams");
+    await writeFile(join(dir, "program.fo"), object);
+    await writeFile(fake, `#!/bin/sh\ncp "${join(dir, "program.fo")}" "$3"\n`, {
+      mode: 0o755,
+    });
+    await test(fake);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+
 describe("the FantAMS Assembler, with the real fantams", () => {
   it("assembles a Routine at its ORG address, with its label", async () => {
     const assembly = await fantamsAssembler().assemble("routine.asm", FIXTURES);
@@ -141,22 +159,52 @@ describe("the FantAMS Assembler, with the real fantams", () => {
   });
 
   it("fails on a .fo object of a version it does not read, naming it", async () => {
-    const dir = await mkdtemp(join(tmpdir(), "z80-tdd-fake-fantams-"));
-    try {
-      // Called as `fantams <source> -o <object>`, it writes a version 3 header.
-      const fake = join(dir, "fantams");
-      await writeFile(fake, '#!/bin/sh\necho "fantams-object 3" > "$3"\n', {
-        mode: 0o755,
-      });
-
+    await withFakeFantams("fantams-object 3\n", async (fake) => {
       await expect(
         fantamsAssembler({ path: fake }).assemble("routine.asm", FIXTURES),
       ).rejects.toThrow(
         "FantAMS wrote a .fo object of version 3 for routine.asm: z80-tdd reads version 2",
       );
-    } finally {
-      await rm(dir, { recursive: true, force: true });
-    }
+    });
+  });
+
+  it.each([
+    [
+      "without bank=, in the main 64 KB",
+      'fragment 0 section="" placed reloc=-1 addr=0x4000 logical=0x4000',
+      { blocks: [{ address: 0x4000, bytes: [0xc9] }], symbols: {} },
+    ],
+    [
+      "with bank= before addr=, in its bank",
+      'fragment 0 section="" placed bank=6 reloc=-1 addr=0x4000',
+      { blocks: [{ address: 0x4000, bytes: [0xc9], bank: 6 }], symbols: {} },
+    ],
+  ])("reads a fragment %s", async (_, header, assembly) => {
+    await withFakeFantams(
+      `fantams-object 2\n${header}\n  data 0 C9\nend\n`,
+      async (fake) => {
+        expect(
+          await fantamsAssembler({ path: fake }).assemble(
+            "routine.asm",
+            FIXTURES,
+          ),
+        ).toEqual(assembly);
+      },
+    );
+  });
+
+  it("fails on a fragment without addr=, naming the line", async () => {
+    const header = 'fragment 0 section="" placed reloc=-1 bank=-1';
+    await withFakeFantams(
+      `fantams-object 2\n${header}\n  data 0 C9\nend\n`,
+      async (fake) => {
+        await expect(
+          fantamsAssembler({ path: fake }).assemble("routine.asm", FIXTURES),
+        ).rejects.toThrow(
+          `FantAMS wrote a fragment without addr= for routine.asm: ${header}`,
+        );
+      },
+    );
   });
 
   it("fails with the reason fantams could not run when it names no line", async () => {

@@ -40,6 +40,9 @@ export function bankBytes(blocks: readonly Block[]): BankBytes {
 
 /** A Port write that selects a RAM configuration z80-tdd does not show, thrown out of the CPU's step for the Run to fail on. */
 export class BankRefusal extends Error {
+  /** Why the Run refuses it, for the failure message to give after the PC. */
+  readonly why = "z80-tdd shows #C0 and #C4 to #C7 only";
+
   constructor(
     readonly port: number,
     readonly configuration: number,
@@ -50,19 +53,31 @@ export class BankRefusal extends Error {
   }
 }
 
-/** The banks of one Run: which one #4000-#7FFF shows, and the bytes of the others. */
+/** What a bank, or the main 64 KB, holds at #4000-#7FFF while it is not shown. */
+interface Hidden {
+  readonly bytes: Uint8Array;
+  readonly times: Int32Array;
+}
+
+/** The banks of one Run: which one #4000-#7FFF shows, and the bytes and Write times of the others. */
 export class RamBanks {
   private shown = MAIN;
-  // What each bank, or the main 64 KB, holds at #4000-#7FFF while it is not shown.
-  private readonly hidden = new Map<number, Uint8Array>();
+  private readonly hidden = new Map<number, Hidden>();
 
-  /** Starts in configuration #C0, with copies of `loaded`. */
+  /**
+   * Starts in configuration #C0, with copies of `loaded`. `times` holds a Write time per CPU address, -1 for none:
+   * a switch moves them with the bytes, so a Write time stays with the byte written.
+   */
   constructor(
     private readonly memory: Uint8Array,
+    private readonly times: Int32Array,
     private readonly loaded: BankBytes,
   ) {
     for (const [bank, bytes] of loaded) {
-      this.hidden.set(bank, bytes.slice());
+      this.hidden.set(bank, {
+        bytes: bytes.slice(),
+        times: new Int32Array(WINDOW_END - WINDOW).fill(-1),
+      });
     }
   }
 
@@ -80,9 +95,13 @@ export class RamBanks {
       return;
     }
     // Not shown, so hidden: the main 64 KB since the first switch, a bank from the start.
-    const bytes = this.hidden.get(bank) as Uint8Array;
-    this.hidden.set(this.shown, this.memory.slice(WINDOW, WINDOW_END));
+    const { bytes, times } = this.hidden.get(bank) as Hidden;
+    this.hidden.set(this.shown, {
+      bytes: this.memory.slice(WINDOW, WINDOW_END),
+      times: this.times.slice(WINDOW, WINDOW_END),
+    });
     this.memory.set(bytes, WINDOW);
+    this.times.set(times, WINDOW);
     this.hidden.delete(bank);
     this.shown = bank;
   }

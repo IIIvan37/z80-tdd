@@ -137,7 +137,7 @@ export default defineConfig({
 | `nopsWithCall` | `nops` plus the 5 NOPs of the `CALL` that enters the Routine |
 | `memoryChanges` | Each byte the Run changed, as `{ address, before, after }`, except the stack the Routine used; at `#4000`-`#7FFF`, in the bank shown at the end |
 | `memory(at, length)` | The bytes at a label or an address once the Routine has returned, with the bank shown at the end at `#4000` |
-| `writeTimes(at, length)` | The Write time of each byte at a label or an address: the NOPs at the end of the instruction or Stub call that last wrote it, stack included, or `undefined` if nothing wrote it |
+| `writeTimes(at, length)` | The Write time of each byte at a label or an address: the NOPs at the end of the instruction or Stub call that last wrote it, stack included, or `undefined` if nothing wrote it; at `#4000`-`#7FFF`, in the bank shown at the end |
 | `portWrites` | Each `OUT`, in order, as `{ address, value }` with the full 16-bit port address |
 | `stubCalls` | Each call to a Stub, in order, as `{ at, registers }`: the Stub's `at` and the registers as PC reached it |
 
@@ -166,12 +166,14 @@ The Program can store bytes in the banks 4 to 7 of a CPC 6128, at `#4000`-`#7FFF
 - Any other configuration (`#C1` to `#C3`, or beyond 128 KB) fails the Run, with its value, its port and the PC.
 
 ```ts
-// show_bank: ld bc,#7FC5 / out (c),c ; the Routine then reads bank 5 at #4000
+// draw_left_sprite: ld bc,#7FC5 / out (c),c ; the Routine then reads bank 5 at #4000
 const run = program.run("draw_left_sprite");
 expect(run.portWrites).toContainEqual({ address: 0x7fc5, value: 0xc5 });
 ```
 
-Each Run starts from the banks as the Program loaded them; a bank the Program put no byte in holds zeros. The `memory` option writes into the main 64 KB. `memory()`, `memoryChanges` and a Stub's `effect` see the 64 KB the CPU sees: at `#4000`-`#7FFF`, the bank shown at that moment. The Memory changes compare that bank with what the same bank held before the Run. A Write time counts by address, whatever bank was shown. z80-tdd has no option to start a Run with a bank shown, and no way to read a bank the Routine left hidden.
+Each Run starts from the banks as the Program loaded them; a bank the Program put no byte in holds zeros. The `memory` option writes into the main 64 KB. `memory()`, `memoryChanges` and a Stub's `effect` see the 64 KB the CPU sees: at `#4000`-`#7FFF`, the bank shown at that moment. The Memory changes compare that bank with what the same bank held before the Run. A Write time stays with the byte written, in its bank: `writeTimes()` gives the Write times of the bytes `memory()` gives, and a write in a bank hidden at the end has no Write time at `#4000`-`#7FFF`. z80-tdd has no option to start a Run with a bank shown, and no way to read the bytes or the Write times of a bank the Routine left hidden.
+
+A Routine that returns with a bank shown and its SP in `#4000`-`#7FFF` reads its return address from that bank, as the 6128 does: the Run then goes on from that address, and usually reaches its NOP limit.
 
 ### Stubs
 

@@ -123,6 +123,37 @@ describe("RAM banks of the 6128", () => {
     expect(run.memory(0x4000, 2)).toEqual([0x45, 0x99]);
   });
 
+  // show (7 NOPs), ld a,#99 (2), ld (#4000),a (4): the write ends at NOP 13.
+  const writeInBank5 = [...show(0xc5), LD_A_N, 0x99, ...write(0x4000)];
+
+  it("gives no Write time at #4000 for a write in a bank the Routine hides at the end", async () => {
+    const program = await loadRoutine([...writeInBank5, ...show(0xc0)]);
+
+    const run = program.run("routine");
+
+    expect(run.writeTimes(0x4000)).toEqual([undefined]);
+    expect(run.memory(0x4000)).toEqual([0x11]);
+  });
+
+  it("gives the Write time of a write in the bank shown at the end", async () => {
+    const program = await loadRoutine(writeInBank5);
+
+    expect(program.run("routine").writeTimes(0x4000)).toEqual([13]);
+  });
+
+  it("keeps the Write time of the main 64 KB at #4000 while a bank is shown", async () => {
+    // ld a,#99 (2), ld (#4000),a (4): the write ends at NOP 6.
+    const program = await loadRoutine([
+      LD_A_N,
+      0x99,
+      ...write(0x4000),
+      ...show(0xc5),
+      ...show(0xc0),
+    ]);
+
+    expect(program.run("routine").writeTimes(0x4000)).toEqual([6]);
+  });
+
   it("records the Port writes that select a bank", async () => {
     const program = await loadRoutine([...show(0xc5), ...show(0xc0)]);
 

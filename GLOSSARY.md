@@ -33,7 +33,7 @@ One byte whose value after a **Run** differs from its value before, given by add
 _Avoid_: Diff, side effect
 
 **Write time**:
-The NOPs a **Run** has lasted at the end of the instruction or **Stub** call that last wrote a byte, even with the value the byte held, and on the stack too, which the **Memory changes** leave out; a byte the Run never wrote has none. A beam race test compares it with the moment the beam reaches the byte's line.
+The NOPs a **Run** has lasted at the end of the instruction or **Stub** call that last wrote a byte, even with the value the byte held, and on the stack too, which the **Memory changes** leave out; a byte the Run never wrote has none. At `#4000`-`#7FFF`, it is the Write time of the byte the **RAM configuration** shows at the end. A beam race test compares it with the moment the beam reaches the byte's line.
 _Avoid_: Timestamp, write cycle
 
 **Matcher**:
@@ -66,9 +66,13 @@ A value the **Routine** sends to an I/O port with `OUT`, recorded so a test can 
 **Port read**:
 A value the **Routine** receives from an I/O port with `IN`, supplied by the test.
 
-**RAM bank**:
-One of the banks 4 to 7 of a CPC 6128, 16 KB each, which a **Port write** of RAM configuration `#C4` to `#C7` shows at `#4000`-`#7FFF` in place of the main 64 KB; `#C0` shows the main 64 KB again. The **Program** can store bytes in it; each **Run** starts in `#C0`, from the banks as the Program loaded them.
-_Avoid_: Page, extra RAM
-
 **Port mask**:
 The bits of a port address a **Port read** matches on, `#FF00` by default as the CPC decodes; see ADR 0007. The test supplies each port under its address once masked, its key: `0xf500` answers `#F5xx`.
+
+**RAM configuration**:
+What the 6128 shows at each 16 KB of the CPU's 64 KB, selected by a **Port write** of `#C0` to `#FF` to a port whose bit 15 is 0. z80-tdd shows `#C0`, the main 64 KB, and `#C4` to `#C7`, a **RAM bank** at `#4000`-`#7FFF`; any other one fails the **Run**.
+_Avoid_: Memory mode, mapping
+
+**RAM bank**:
+One of the banks 4 to 7 of a CPC 6128, 16 KB each, which the **RAM configuration** `#C4` to `#C7` shows at `#4000`-`#7FFF` in place of the main 64 KB. The **Program** can store bytes in it; each **Run** starts in `#C0`, from the banks as the Program loaded them. A byte written in a bank keeps its **Write time** there.
+_Avoid_: Page, extra RAM
