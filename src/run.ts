@@ -23,7 +23,12 @@ import {
   nopsOf,
   RET_NOPS,
 } from "./nops.ts";
-import { type BankBytes, BankRefusal, RamBanks } from "./ram-banks.ts";
+import {
+  type BankBytes,
+  BankRefusal,
+  MAIN_RAM,
+  RamBanks,
+} from "./ram-banks.ts";
 
 // How many of the last instructions executed a failure report shows.
 const HISTORY_LENGTH = 16;
@@ -187,13 +192,12 @@ export function run(
     ADDRESS_TAKES,
   );
   const supplied = new SuppliedPorts(options.ports ?? {}, portMask);
-  // The banks need the CPU's memory, which exists once the CPU does.
-  let banks: RamBanks | undefined;
   const ports: Ports = {
     read: (address) => supplied.read(address),
     write: (address, value) => {
       supplied.write(address, value);
-      banks?.write(address, value);
+      // Called only from cpu.step(), once `banks` exists.
+      banks.write(address, value);
     },
   };
   const toAddress = (at: LabelOrAddress) =>
@@ -202,8 +206,8 @@ export function run(
   const cpu = createCpu(ports);
   const memory = cpu.memory;
   memory.set(loaded.bytes);
-  const writeTimes = new WriteTimes();
-  banks = new RamBanks(memory, writeTimes.times, loaded.banks);
+  const banks = new RamBanks(memory, loaded.banks);
+  const writeTimes = new WriteTimes(banks);
 
   const callerSp = options.registers?.sp ?? loaded.sp;
   const sp = (callerSp - 2) & 0xffff;
@@ -271,19 +275,8 @@ export function run(
       history.record(memory, before.pc);
     }
     const refusal = step(cpu);
-    if (refusal instanceof BankRefusal) {
-      throw failure(
-        `The Routine ${refusal.message} at ${hex(before.pc)}: ${refusal.why}`,
-        before,
-      );
-    }
     if (refusal !== undefined) {
-      const { address, key, why, cause } = refusal;
-      throw failure(
-        `The Routine read port ${hex(address)} (key ${hex(key)}) at ${hex(before.pc)}, ${why}`,
-        before,
-        cause,
-      );
+      throw failure(refusal.reason(hex(before.pc)), before, refusal.cause);
     }
     cpu.lastWrites(recordWrite);
   }
@@ -333,18 +326,31 @@ function wrapped<T>(
   return Object.freeze(values);
 }
 
-/** The Write time of each byte: the NOPs of the Run when it last wrote the byte. */
+/** The Write time of each byte, in the bank that holds it: the NOPs of the Run when it last wrote the byte. */
 class WriteTimes {
-  // -1 until the Run writes the byte. RamBanks swaps #4000-#7FFF with the bank shown.
-  readonly times = new Int32Array(0x10000).fill(-1);
+  // -1 until the Run writes the byte. The main 64 KB, then #0000-#7FFF of each bank the Run wrote in, by CPU address.
+  private readonly main = new Int32Array(0x10000).fill(-1);
+  private readonly inBanks = new Map<number, Int32Array>();
+
+  constructor(private readonly banks: RamBanks) {}
 
   record(address: number, nops: number): void {
-    this.times[address & 0xffff] = nops;
+    const at = address & 0xffff;
+    const bank = this.banks.bankAt(at);
+    let times = bank === MAIN_RAM ? this.main : this.inBanks.get(bank);
+    if (times === undefined) {
+      times = new Int32Array(0x8000).fill(-1);
+      this.inBanks.set(bank, times);
+    }
+    times[at] = nops;
   }
 
+  /** The Write times of the bytes the CPU sees now. */
   at(address: number, length: number): readonly (number | undefined)[] {
     return wrapped(address, length, (at) => {
-      const time = this.times[at] ?? -1;
+      const bank = this.banks.bankAt(at);
+      const times = bank === MAIN_RAM ? this.main : this.inBanks.get(bank);
+      const time = times?.[at] ?? -1;
       return time < 0 ? undefined : time;
     });
   }
@@ -507,6 +513,11 @@ class PortRefusal extends Error {
     cause?: unknown,
   ) {
     super(why, { cause });
+  }
+
+  /** The reason the Run fails, with the PC of the instruction that read the port. */
+  reason(pc: string): string {
+    return `The Routine read port ${hex(this.address)} (key ${hex(this.key)}) at ${pc}, ${this.why}`;
   }
 }
 

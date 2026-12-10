@@ -103,15 +103,15 @@ function blocksOf(text: string, source: string): Block[] {
     }
     let address = Number(start);
     const bank = Number((header as string).match(BANK)?.[1] ?? -1);
+    const where = bank < 0 ? {} : { bank };
     // The block that the next data line extends; a gap ends it.
-    let block: { address: number; bytes: number[]; bank?: number } | undefined;
+    let block: (Block & { bytes: number[] }) | undefined;
     for (const line of (lines as string).split("\n")) {
       const [kind, ...fields] = line.trim().split(" ");
       if (kind === "data") {
         const [, ...written] = fields; // after the site of the line
         if (block === undefined && written.length > 0) {
-          block =
-            bank < 0 ? { address, bytes: [] } : { address, bytes: [], bank };
+          block = { address, bytes: [], ...where };
           blocks.push(block);
         }
         block?.bytes.push(...written.map((byte) => Number.parseInt(byte, 16)));

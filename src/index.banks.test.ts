@@ -8,6 +8,7 @@ const LD_NN_FROM_A = 0x32;
 const LD_D_A = 0x57;
 const ED = 0xed;
 const OUT_C_C = 0x49;
+const OUT_C_A = 0x79;
 const RET = 0xc9;
 
 // ld bc,#7Fxx / out (c),c: the 6128 RAM configuration xx.
@@ -174,7 +175,7 @@ describe("RAM banks of the 6128", () => {
       LD_A_N,
       value,
       ED,
-      0x79, // out (c),a
+      OUT_C_A,
       ...read(0x4000),
     ]);
 
