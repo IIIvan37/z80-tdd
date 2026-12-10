@@ -9,6 +9,6 @@ Until its commit `f9303e1` (2026-11-12), FantAMS opened an INCLUDE path as writt
 - The `.fo` format is FantAMS's own, at version 2 (commit `5b2ca65`). The adapter refuses any other version rather than misread it.
 - An `align` writes a `gap` line: those bytes are not part of a block. An `uninit` section gives labels and no byte.
 - A source that needs FantAMS's linker fails: a fragment `unplaced` (a section without ORG) or a `reloc` line (an extern symbol, or a jump into such a section). The bytes of such an object are not final.
-- A fragment stored in a bank (`bank=` other than `-1`) fails: z80-tdd loads only the main 64 KB.
+- A fragment stored in a bank (`bank=` other than `-1`) gives a block of that bank. Until 0.5.0 it failed; ADR 0011 loads banks 4 to 7.
 - FantAMS has no release, no tag and no licence file. z80-tdd does not bundle it, nor its WebAssembly build; CI builds it at a pinned commit.
 - FantAMS tells `Loop` from `loop`; ADR 0006 covers two such labels.

@@ -118,12 +118,16 @@ describe("the FantAMS Assembler, with the real fantams", () => {
     );
   });
 
-  it("fails on bytes stored in a bank, which the main 64 KB does not hold", async () => {
-    await expect(
-      fantamsAssembler().assemble("bank.asm", FIXTURES),
-    ).rejects.toThrow(
-      "FantAMS stored bytes of bank.asm in a bank: z80-tdd loads only the main 64 KB",
-    );
+  it("gives a block stored in a bank with the number of its bank", async () => {
+    const assembly = await fantamsAssembler().assemble("bank.asm", FIXTURES);
+
+    expect(assembly).toEqual({
+      blocks: [
+        { address: 0x4000, bytes: [0xc9] },
+        { address: 0x4000, bytes: [7], bank: 5 },
+      ],
+      symbols: { start: 0x4000, banked: 0x4000 },
+    });
   });
 
   it.each([

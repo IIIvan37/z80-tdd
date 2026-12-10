@@ -2,6 +2,6 @@
 start:
  ret
 
- org b1:#4000
+ org b5:#4000
 banked:
  defb 7

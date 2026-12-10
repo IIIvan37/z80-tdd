@@ -66,5 +66,9 @@ A value the **Routine** sends to an I/O port with `OUT`, recorded so a test can 
 **Port read**:
 A value the **Routine** receives from an I/O port with `IN`, supplied by the test.
 
+**RAM bank**:
+One of the banks 4 to 7 of a CPC 6128, 16 KB each, which a **Port write** of RAM configuration `#C4` to `#C7` shows at `#4000`-`#7FFF` in place of the main 64 KB; `#C0` shows the main 64 KB again. The **Program** can store bytes in it; each **Run** starts in `#C0`, from the banks as the Program loaded them.
+_Avoid_: Page, extra RAM
+
 **Port mask**:
 The bits of a port address a **Port read** matches on, `#FF00` by default as the CPC decodes; see ADR 0007. The test supplies each port under its address once masked, its key: `0xf500` answers `#F5xx`.

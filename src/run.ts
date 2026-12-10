@@ -23,6 +23,7 @@ import {
   nopsOf,
   RET_NOPS,
 } from "./nops.ts";
+import { type BankBytes, BankRefusal, RamBanks } from "./ram-banks.ts";
 
 // How many of the last instructions executed a failure report shows.
 const HISTORY_LENGTH = 16;
@@ -102,13 +103,16 @@ export interface Run {
   readonly nops: number;
   /** `nops` plus the `CALL` that enters the Routine. */
   readonly nopsWithCall: number;
-  /** Each byte the Run changed, by address, except the stack the Routine used (ADR 0005). */
+  /**
+   * Each byte the Run changed, by address, except the stack the Routine used (ADR 0005). At #4000-#7FFF,
+   * the bank shown at the end against that same bank before the Run.
+   */
   readonly memoryChanges: readonly MemoryChange[];
   /** Each `OUT`, in order, with its full 16-bit port address. */
   readonly portWrites: readonly PortWrite[];
   /** Each call to a Stub, in order. */
   readonly stubCalls: readonly StubCall[];
-  /** The `length` bytes at a label or an address once the Routine has returned. */
+  /** The `length` bytes at a label or an address once the Routine has returned, with the bank it left shown at #4000. */
   memory(at: LabelOrAddress, length?: number): readonly number[];
   /**
    * The Write time of each of the `length` bytes at a label or an address: the NOPs of the Run at the end
@@ -143,6 +147,8 @@ export interface PortWrite {
 /** What a Run needs from a Program: the 64 KB it was loaded into, its labels, and its settings. */
 export interface LoadedProgram {
   readonly bytes: Uint8Array;
+  /** Banks 4 to 7, which a Port write shows at #4000-#7FFF. */
+  readonly banks: BankBytes;
   /** The SP a Run starts with unless its registers set one. */
   readonly sp: number;
   /** The NOP limit of a Run that sets none. */
@@ -179,13 +185,23 @@ export function run(
     "The port mask",
     ADDRESS_TAKES,
   );
-  const ports = new SuppliedPorts(options.ports ?? {}, portMask);
+  const supplied = new SuppliedPorts(options.ports ?? {}, portMask);
+  // The banks need the CPU's memory, which exists once the CPU does.
+  let banks: RamBanks | undefined;
+  const ports: Ports = {
+    read: (address) => supplied.read(address),
+    write: (address, value) => {
+      supplied.write(address, value);
+      banks?.write(address, value);
+    },
+  };
   const toAddress = (at: LabelOrAddress) =>
     typeof at === "string" ? loaded.address(at) : at;
   const stubs = new Stubs(options.stubs ?? [], toAddress);
   const cpu = createCpu(ports);
   const memory = cpu.memory;
   memory.set(loaded.bytes);
+  banks = new RamBanks(memory, loaded.banks);
 
   const callerSp = options.registers?.sp ?? loaded.sp;
   const sp = (callerSp - 2) & 0xffff;
@@ -254,6 +270,12 @@ export function run(
       history.record(memory, before.pc);
     }
     const refusal = step(cpu);
+    if (refusal instanceof BankRefusal) {
+      throw failure(
+        `The Routine ${refusal.message} at ${hex(before.pc)}: z80-tdd shows #C0 and #C4 to #C7 only`,
+        before,
+      );
+    }
     if (refusal !== undefined) {
       const { address, key, why, cause } = refusal;
       throw failure(
@@ -274,9 +296,11 @@ export function run(
     nops,
     nopsWithCall: nops + CALL_NOPS,
     memoryChanges: Object.freeze(
-      changes(initial, final).filter(({ address }) => !stack.holds(address)),
+      changes(banks.before(initial), final).filter(
+        ({ address }) => !stack.holds(address),
+      ),
     ),
-    portWrites: Object.freeze(ports.writes),
+    portWrites: Object.freeze(supplied.writes),
     stubCalls: Object.freeze(stubs.calls),
     memory: (at: LabelOrAddress, length = 1) =>
       bytesAt(final, toAddress(at), length),
@@ -660,13 +684,13 @@ function setting(
   return value;
 }
 
-/** Executes one step of `cpu`; gives the Port read the test refused during it, if any. */
-function step(cpu: Cpu): PortRefusal | undefined {
+/** Executes one step of `cpu`; gives the Port read the test refused during it, or the RAM configuration, if any. */
+function step(cpu: Cpu): PortRefusal | BankRefusal | undefined {
   try {
     cpu.step();
     return undefined;
   } catch (error) {
-    if (error instanceof PortRefusal) {
+    if (error instanceof PortRefusal || error instanceof BankRefusal) {
       return error;
     }
     throw error;
