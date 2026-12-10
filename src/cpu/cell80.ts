@@ -44,8 +44,8 @@ interface Exports {
   disassemble(pc: number, bytes: number): number;
 }
 
-// WRITES in wasm/src/lib.rs: the count, then up to 4 addresses.
-const WRITES_LENGTH = 5;
+// The slots of WRITES in wasm/src/lib.rs: the count, then up to MAX_WRITES (4) addresses.
+const WRITES_SLOTS = 5;
 
 // The layout of STATE in wasm/src/lib.rs: the 16-bit registers in WORD_REGISTERS
 // order, then the slots of SLOT_OF.
@@ -141,7 +141,7 @@ export function createCpu(ports: Ports = NO_PORTS): Cpu {
   const writes = new Uint16Array(
     wasm.memory.buffer,
     wasm.writes_ptr(),
-    WRITES_LENGTH,
+    WRITES_SLOTS,
   );
 
   const refreshState = (): Uint16Array => {

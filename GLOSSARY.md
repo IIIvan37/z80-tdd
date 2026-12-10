@@ -33,7 +33,7 @@ One byte whose value after a **Run** differs from its value before, given by add
 _Avoid_: Diff, side effect
 
 **Write time**:
-The NOPs a **Run** has lasted at the end of the instruction or **Stub** call that last wrote a byte, even with the value the byte held; a byte the Run never wrote has none. A beam race test compares it with the moment the beam reaches the byte's line.
+The NOPs a **Run** has lasted at the end of the instruction or **Stub** call that last wrote a byte, even with the value the byte held, and on the stack too, which the **Memory changes** leave out; a byte the Run never wrote has none. A beam race test compares it with the moment the beam reaches the byte's line.
 _Avoid_: Timestamp, write cycle
 
 **Matcher**:

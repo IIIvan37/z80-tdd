@@ -137,6 +137,7 @@ export default defineConfig({
 | `nopsWithCall` | `nops` plus the 5 NOPs of the `CALL` that enters the Routine |
 | `memoryChanges` | Each byte the Run changed, as `{ address, before, after }`, except the stack the Routine used |
 | `memory(at, length)` | The bytes at a label or an address once the Routine has returned |
+| `writeTimes(at, length)` | The Write time of each byte at a label or an address: the NOPs at the end of the instruction or Stub call that last wrote it, stack included, or `undefined` if nothing wrote it |
 | `portWrites` | Each `OUT`, in order, as `{ address, value }` with the full 16-bit port address |
 | `stubCalls` | Each call to a Stub, in order, as `{ at, registers }`: the Stub's `at` and the registers as PC reached it |
 

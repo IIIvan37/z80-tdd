@@ -112,7 +112,8 @@ export interface Run {
   memory(at: LabelOrAddress, length?: number): readonly number[];
   /**
    * The Write time of each of the `length` bytes at a label or an address: the NOPs of the Run at the end
-   * of the instruction or Stub call that last wrote it, even with the value it held; undefined if none did.
+   * of the instruction or Stub call that last wrote it, even with the value it held and on the stack;
+   * undefined if none did.
    */
   writeTimes(
     at: LabelOrAddress,
@@ -192,8 +193,7 @@ export function run(
   for (const { at, bytes } of options.memory ?? []) {
     writeBytes(memory, toAddress(at), bytes, returnAddressAt);
   }
-  // Each byte's Write time, -1 until the Run writes it.
-  const writeTimes = new Int32Array(0x10000).fill(-1);
+  const writeTimes = new WriteTimes();
   let nops = 0;
   const stubMemory: StubMemory = {
     read: (at, length = 1) => bytesAt(memory, toAddress(at), length),
@@ -201,7 +201,7 @@ export function run(
       const address = toAddress(at);
       writeBytes(memory, address, bytes, returnAddressAt);
       for (let i = 0; i < bytes.length; i++) {
-        writeTimes[(address + i) & 0xffff] = nops;
+        writeTimes.record(address + i, nops);
       }
     },
   };
@@ -212,9 +212,7 @@ export function run(
   const history = new History();
   const failure = (reason: string, registers: Registers, cause?: unknown) =>
     new Error(report(reason, history.lines(loaded), registers), { cause });
-  const recordWrite = (address: number) => {
-    writeTimes[address] = nops;
-  };
+  const recordWrite = (address: number) => writeTimes.record(address, nops);
   for (
     let before = cpu.registers();
     !hasReturned(before, callerSp);
@@ -283,7 +281,7 @@ export function run(
     memory: (at: LabelOrAddress, length = 1) =>
       bytesAt(final, toAddress(at), length),
     writeTimes: (at: LabelOrAddress, length = 1) =>
-      timesAt(writeTimes, toAddress(at), length),
+      writeTimes.at(toAddress(at), length),
   });
 }
 
@@ -293,26 +291,38 @@ function bytesAt(
   address: number,
   length: number,
 ): readonly number[] {
-  // An indexed loop: a Stub effect may read 16 KB at each call.
-  const bytes = new Array<number>(length);
-  for (let i = 0; i < length; i++) {
-    bytes[i] = memory[(address + i) & 0xffff] ?? 0;
-  }
-  return Object.freeze(bytes);
+  return wrapped(address, length, (at) => memory[at] ?? 0);
 }
 
-/** The Write times of the `length` bytes from `address`, which go on at #0000 past #FFFF. */
-function timesAt(
-  writeTimes: Int32Array,
+/** The frozen values at the `length` addresses from `address`, which go on at #0000 past #FFFF. */
+function wrapped<T>(
   address: number,
   length: number,
-): readonly (number | undefined)[] {
-  const times = new Array<number | undefined>(length);
+  valueAt: (address: number) => T,
+): readonly T[] {
+  // An indexed loop: a Stub effect may read 16 KB at each call.
+  const values = new Array<T>(length);
   for (let i = 0; i < length; i++) {
-    const time = writeTimes[(address + i) & 0xffff] ?? -1;
-    times[i] = time < 0 ? undefined : time;
+    values[i] = valueAt((address + i) & 0xffff);
   }
-  return Object.freeze(times);
+  return Object.freeze(values);
+}
+
+/** The Write time of each byte: the NOPs of the Run when it last wrote the byte. */
+class WriteTimes {
+  // -1 until the Run writes the byte.
+  private readonly times = new Int32Array(0x10000).fill(-1);
+
+  record(address: number, nops: number): void {
+    this.times[address & 0xffff] = nops;
+  }
+
+  at(address: number, length: number): readonly (number | undefined)[] {
+    return wrapped(address, length, (at) => {
+      const time = this.times[at] ?? -1;
+      return time < 0 ? undefined : time;
+    });
+  }
 }
 
 /** The text of what a function of the test threw. */

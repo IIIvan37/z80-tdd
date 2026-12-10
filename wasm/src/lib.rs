@@ -23,11 +23,12 @@ static mut CLOCK: u32 = 0;
 /// The T-states elapsed, unaligned: the durations of the Z80 user manual.
 static mut T_STATES: u32 = 0;
 
-/// The most bytes one step writes: `PUSH`, `CALL`, `EX (SP),HL` and `LD (nn),rr` write 2.
-const WRITES_LENGTH: usize = 4;
+/// Room for the addresses of one step. No instruction writes more than 2 bytes (`PUSH`, `CALL`,
+/// `EX (SP),HL`, `LD (nn),rr`): the margin catches a core change, and `write` panics past it.
+const MAX_WRITES: usize = 4;
 
-/// The addresses the last step wrote: their count, then the addresses in order.
-static mut WRITES: [u16; WRITES_LENGTH + 1] = [0; WRITES_LENGTH + 1];
+/// The addresses the last step wrote, stack included: their count, then the addresses in order.
+static mut WRITES: [u16; MAX_WRITES + 1] = [0; MAX_WRITES + 1];
 
 fn align_clock() {
     unsafe { CLOCK = CLOCK.wrapping_add(3) & !3 }
@@ -52,10 +53,10 @@ impl z80::Bus for Bus {
             (*addr_of_mut!(MEMORY))[address as usize] = value;
             let writes = &mut *addr_of_mut!(WRITES);
             let count = writes[0] as usize;
-            if count < WRITES_LENGTH {
-                writes[count + 1] = address;
-                writes[0] += 1;
-            }
+            // A lost address would leave its byte an older Write time: stop the Run instead.
+            assert!(count < MAX_WRITES, "one step wrote more than {MAX_WRITES} bytes");
+            writes[count + 1] = address;
+            writes[0] += 1;
         }
     }
     fn input(&mut self, port: u16) -> u8 {

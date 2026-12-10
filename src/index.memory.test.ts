@@ -285,6 +285,26 @@ describe("the Write times of a Run", () => {
     expect(run.writeTimes("buffer", 1)).toEqual([15]);
   });
 
+  it("go on at #0000 past #FFFF", async () => {
+    const program = await load({
+      blocks: [
+        {
+          address: 0x4000,
+          // LD A,n lasts 2 NOPs and LD (nn),A 4: the writes end at 6 and 10.
+          bytes: [
+            ...[LD_A_N, 0x55, LD_NN_FROM_A, 0xff, 0xff],
+            ...[LD_NN_FROM_A, 0x00, 0x00, RET],
+          ],
+        },
+      ],
+      symbols: { write: 0x4000 },
+    });
+
+    const run = program.run("write");
+
+    expect(run.writeTimes(0xffff, 2)).toEqual([6, 10]);
+  });
+
   it("give frozen times", async () => {
     const program = await load({
       blocks: [{ address: 0x4000, bytes: [RET] }],
