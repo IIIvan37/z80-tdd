@@ -86,13 +86,15 @@ export class RamBanks {
     this.start.set(bank, copy);
   }
 
-  /** The `length` bytes from `address` of `bank`, shown or hidden; fails outside banks 4 to 7 at #4000-#7FFF. */
+  /** Keeps aside what #4000-#7FFF shows once the Routine has returned, for `read`. */
+  end(): void {
+    this.saved.set(this.shown, this.memory.slice(WINDOW, WINDOW_END));
+  }
+
+  /** The `length` bytes from `address` of `bank` once the Run has ended, shown or hidden; fails outside banks 4 to 7 at #4000-#7FFF. */
   read(bank: number, address: number, length: number): readonly number[] {
     const held = this.checked("reads", bank, address, length);
-    const bytes =
-      bank === this.shown
-        ? this.memory.subarray(WINDOW, WINDOW_END)
-        : (this.saved.get(bank) ?? held);
+    const bytes = this.saved.get(bank) ?? held;
     return Object.freeze(
       Array.from(bytes.subarray(address - WINDOW, address - WINDOW + length)),
     );
@@ -111,7 +113,13 @@ export class RamBanks {
         `The test ${action === "writes" ? "writes in" : "reads"} bank ${bank}: z80-tdd loads banks ${FIRST_BANK} to ${LAST_BANK}`,
       );
     }
-    if (address < WINDOW || address + length > WINDOW_END) {
+    if (
+      !Number.isInteger(address) ||
+      !Number.isInteger(length) ||
+      length < 0 ||
+      address < WINDOW ||
+      address + length > WINDOW_END
+    ) {
       throw new Error(
         `The test ${action} ${length} bytes of bank ${bank} from ${hex(address)}: a bank shows at ${hex(WINDOW)}-${hex(WINDOW_END - 1)}`,
       );

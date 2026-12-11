@@ -297,6 +297,33 @@ describe("a bank the test writes in and reads", () => {
     expect(run.bankMemory(7, 0x7fff)).toEqual([0x77]);
   });
 
+  it("starts the next Run without the bytes the test wrote in a bank", async () => {
+    const program = await loadRoutine([]);
+
+    program.run("routine", {
+      memory: [{ at: 0x4000, bytes: [0x99], bank: 5 }],
+    });
+
+    expect(program.run("routine").bankMemory(5, 0x4000)).toEqual([0x45]);
+  });
+
+  it("keeps the test's bytes in a bank the Routine shows, hides and shows again", async () => {
+    const program = await loadRoutine([
+      ...show(0xc5),
+      ...show(0xc0),
+      ...show(0xc5),
+      ...read(0x4001),
+      ...show(0xc0),
+    ]);
+
+    const run = program.run("routine", {
+      memory: [{ at: 0x4001, bytes: [0x51], bank: 5 }],
+    });
+
+    expect(run.registers.a).toBe(0x51);
+    expect(run.bankMemory(5, 0x4000, 2)).toEqual([0x45, 0x51]);
+  });
+
   it("reads a bank at a label", async () => {
     const program = await load({
       blocks: [
@@ -359,6 +386,12 @@ describe("a bank the test writes in and reads", () => {
     );
     expect(() => run.bankMemory(4, 0x7fff, 2)).toThrow(
       "The test reads 2 bytes of bank 4 from #7FFF: a bank shows at #4000-#7FFF",
+    );
+    expect(() => run.bankMemory(4, 0x4000, -1)).toThrow(
+      "The test reads -1 bytes of bank 4 from #4000: a bank shows at #4000-#7FFF",
+    );
+    expect(() => run.bankMemory(4, 16384.5)).toThrow(
+      "The test reads 1 bytes of bank 4 from",
     );
   });
 });

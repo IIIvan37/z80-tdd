@@ -296,6 +296,7 @@ export function run(
   const registers = Object.freeze(cpu.registers());
   // The CPU's memory lives on in its WebAssembly instance; the result keeps a copy.
   const final = memory.slice();
+  banks.end();
   return Object.freeze({
     registers,
     flags: Object.freeze(flagsOf(registers.f)),
