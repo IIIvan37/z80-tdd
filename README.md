@@ -111,12 +111,12 @@ export default defineConfig({
 - A test file overrides any setting: `loadProgram({ source: "src/clear.asm" })`.
 - A Run overrides the SP, the NOP limit and the Port mask: `program.run("clear_buffer", { registers: { sp: 0x8000 }, nopLimit: 500 })`.
 - z80-tdd reads the nearest `z80-tdd.config.ts` in the folder where Vitest runs or in a folder above it. That folder is the project root: `source`, and a path to `rasm` or `fantams` that holds a folder, start from there.
-- FantAMS opens an INCLUDE from the folder of the file that includes it, as RASM does. z80-tdd runs it in the folder of the source file. A source that needs FantAMS's linker, with a section without ORG or an extern symbol, fails the test, and so does a source that stores bytes in a bank.
+- FantAMS opens an INCLUDE from the folder of the file that includes it, as RASM does. z80-tdd runs it in the folder of the source file. A source that needs FantAMS's linker, with a section without ORG or an extern symbol, fails the test. FantAMS bytes stored in banks 4 to 7 (`org b5:#4000`) load into those banks: see [RAM banks](#ram-banks).
 - A setting it does not know, or a value it refuses, fails the test and names the setting.
 
 ## Running a Routine
 
-`loadProgram()` assembles the source file and loads the Program at its real addresses, in 64 KB of memory. Labels match whatever their case.
+`loadProgram()` assembles the source file and loads the Program at its real addresses, in 64 KB of memory and in the banks 4 to 7 of a CPC 6128. Labels match whatever their case.
 
 `program.run(label, options)` runs the Routine at `label` until it returns to the caller. Each Run starts from a fresh copy of the Program.
 
@@ -135,9 +135,9 @@ export default defineConfig({
 | `registers`, `flags` | The CPU state once the Routine has returned |
 | `nops` | The duration in NOPs, from the first instruction to the final `RET` included |
 | `nopsWithCall` | `nops` plus the 5 NOPs of the `CALL` that enters the Routine |
-| `memoryChanges` | Each byte the Run changed, as `{ address, before, after }`, except the stack the Routine used |
-| `memory(at, length)` | The bytes at a label or an address once the Routine has returned |
-| `writeTimes(at, length)` | The Write time of each byte at a label or an address: the NOPs at the end of the instruction or Stub call that last wrote it, stack included, or `undefined` if nothing wrote it |
+| `memoryChanges` | Each byte the Run changed, as `{ address, before, after }`, except the stack the Routine used; at `#4000`-`#7FFF`, in the bank shown at the end |
+| `memory(at, length)` | The bytes at a label or an address once the Routine has returned, with the bank shown at the end at `#4000` |
+| `writeTimes(at, length)` | The Write time of each byte at a label or an address: the NOPs at the end of the instruction or Stub call that last wrote it, stack included, or `undefined` if nothing wrote it; at `#4000`-`#7FFF`, in the bank shown at the end |
 | `portWrites` | Each `OUT`, in order, as `{ address, value }` with the full 16-bit port address |
 | `stubCalls` | Each call to a Stub, in order, as `{ at, registers }`: the Stub's `at` and the registers as PC reached it |
 
@@ -156,6 +156,24 @@ program.run("read_keys", {
 ```
 
 A read from a port the test did not supply, or past the end of its values, fails the Run with the port address and the PC. Set `portMask: 0xffff` to match the full address, as the FDC ports `#FB7E` and `#FB7F` need.
+
+### RAM banks
+
+The Program can store bytes in the banks 4 to 7 of a CPC 6128, at `#4000`-`#7FFF`: FantAMS does it with `org b5:#4000`. A Run starts in RAM configuration `#C0`, with the main 64 KB at `#4000`. A Port write to a port whose bit 15 is 0, of a value `#C0` to `#FF`, selects a RAM configuration, as on the 6128:
+
+- `#C4` to `#C7` show bank 4 to 7 at `#4000`-`#7FFF`. What the Routine writes there stays in that bank.
+- `#C0` shows the main 64 KB again.
+- Any other configuration (`#C1` to `#C3`, or beyond 128 KB) fails the Run, with its value, its port and the PC.
+
+```ts
+// draw_left_sprite: ld bc,#7FC5 / out (c),c ; the Routine then reads bank 5 at #4000
+const run = program.run("draw_left_sprite");
+expect(run.portWrites).toContainEqual({ address: 0x7fc5, value: 0xc5 });
+```
+
+Each Run starts from the banks as the Program loaded them; a bank the Program put no byte in holds zeros. The `memory` option writes into the main 64 KB. `memory()`, `memoryChanges` and a Stub's `effect` see the 64 KB the CPU sees: at `#4000`-`#7FFF`, the bank shown at that moment. The Memory changes compare that bank with what the same bank held before the Run. A Write time stays with the byte written, in its bank: `writeTimes()` gives the Write times of the bytes `memory()` gives, and a write in a bank hidden at the end has no Write time at `#4000`-`#7FFF`. z80-tdd has no option to start a Run with a bank shown, and no way to read the bytes or the Write times of a bank the Routine left hidden.
+
+A Routine that returns with a bank shown and its SP in `#4000`-`#7FFF` reads its return address from that bank, as the 6128 does: the Run then goes on from that address, and usually reaches its NOP limit.
 
 ### Stubs
 
@@ -177,25 +195,18 @@ A call to a Stub costs 3 NOPs, the price of a `RET`, on top of the `CALL` the Ro
 A Stub's `effect` does to memory what the code at the Stub would have done. It runs at each call, after the call is recorded and before the Stub returns. It receives the call, as `stubCalls` records it, and the memory of the Run, which it reads and writes at a label or an address.
 
 ```ts
-// the routine that selects a RAM bank: the test keeps each bank, and shows the selected one at #4000
-const banks = new Map<number, readonly number[]>();
-let shown = 0xc0;
-program.run("copy_line", {
+// the decruncher the Routine calls: the test writes the bytes it would have unpacked, at the address in DE
+program.run("load_level", {
   stubs: [
     {
-      at: "select_bank",
-      effect: ({ registers }, memory) => {
-        banks.set(shown, memory.read(0x4000, 0x4000));
-        shown = registers.a;
-        // a bank the Routine has not shown yet holds zeros
-        memory.write(0x4000, banks.get(shown) ?? new Array(0x4000).fill(0));
-      },
+      at: "decrunch",
+      effect: ({ registers }, memory) => memory.write(registers.de, [1, 2, 3]),
     },
   ],
 });
 ```
 
-The bytes an `effect` changes count among the Memory changes. The Memory changes compare the memory before the Run with the memory after it. Thus they do not show a byte written in a bank that the window no longer shows at the end. They also leave out a byte the `effect` writes in the stack the Routine used.
+The bytes an `effect` changes count among the Memory changes. They leave out a byte the `effect` writes in the stack the Routine used.
 
 A Stub returns to its caller whatever its `effect` writes on the stack. An `effect` cannot write over the return address of the Routine. If an `effect` throws, the Run fails with the name of the Stub and the failure report.
 
@@ -242,7 +253,7 @@ A NOP is the CPC unit of time: one microsecond. The CPC stretches each memory ac
 
 ## Limits
 
-- `loadProgram()` loads the Program in 64 KB of RAM: no ROM, no firmware, no memory banking, no video. Replace a firmware call with a Stub, and show a RAM bank with a Stub's `effect`.
+- `loadProgram()` loads the Program in 64 KB of RAM and the 6128's banks 4 to 7: no ROM, no firmware, no video, no other RAM configuration. Replace a firmware call with a Stub.
 - The Run executes no interrupt. A Routine that waits for one, such as a `HALT`, reaches its NOP limit.
 - Port writes stay raw, as a port address and a value. z80-tdd does not decode them into CRTC registers or Gate Array commands.
 - RASM and FantAMS are the only Assemblers. A test file is TypeScript run by Vitest: there is no standalone runner and no code coverage of Routines.

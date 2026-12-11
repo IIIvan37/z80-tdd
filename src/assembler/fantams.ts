@@ -10,15 +10,15 @@ const execFileAsync = promisify(execFile);
 
 // The first line of a .fo object; a reader of version 2 refuses any other.
 const HEADER = /^fantams-object (\S+)\n/;
-// A fragment of the .fo object: `addr=` is where its bytes are stored, before
-// `logical=`, where they run. Its `data` lines follow until `end`.
-const FRAGMENT =
-  /^fragment \d+ .*\baddr=(0x[0-9A-F]+)\b.*\n((?: {2}.*\n)*)end$/gm;
+// A fragment of the .fo object: its header line, then its `data` lines until `end`.
+const FRAGMENT = /^(fragment \d+ .*)\n((?: {2}.*\n)*)end$/gm;
+// In a fragment's header: where its bytes are stored (`logical=` is where they run).
+const ADDR = /\baddr=(0x[0-9A-F]+)\b/;
+// In a fragment's header: its bank, -1 or no field for the main 64 KB.
+const BANK = /\bbank=(-?\d+)\b/;
 // A section without ORG, whose address the linker gives, or a relocation,
 // whose bytes it writes: an extern symbol, or a jump into such a section.
 const NEEDS_LINKER = /^(?:fragment .* unplaced |reloc )/m;
-// A fragment stored in a bank; `bank=-1` is the main 64 KB.
-const BANKED = /^fragment .* bank=(?!-1\b)/m;
 // Labels and EQU symbols; FantAMS writes no variable.
 const SYMBOL_LINE =
   /^symbol "((?:[^"\\]|\\.)*)" (?:label|const) .*\bvalue=(-?0x[0-9A-F]+)\b/gm;
@@ -70,12 +70,7 @@ export function fantamsAssembler({
             `FantAMS cannot assemble ${source} without its linker: z80-tdd needs an ORG for each section and no extern symbol`,
           );
         }
-        if (BANKED.test(text)) {
-          throw new Error(
-            `FantAMS stored bytes of ${source} in a bank: z80-tdd loads only the main 64 KB`,
-          );
-        }
-        return { blocks: blocksOf(text), symbols: symbolsOf(text) };
+        return { blocks: blocksOf(text, source), symbols: symbolsOf(text) };
       } finally {
         await rm(dir, { recursive: true, force: true });
       }
@@ -97,18 +92,26 @@ function failureOf(error: FantamsError, path: string, source: string): Error {
   return new Error(`FantAMS could not assemble ${source}:\n${reason}`);
 }
 
-function blocksOf(text: string): Block[] {
+function blocksOf(text: string, source: string): Block[] {
   const blocks: Block[] = [];
-  for (const [, start, lines] of text.matchAll(FRAGMENT)) {
+  for (const [, header, lines] of text.matchAll(FRAGMENT)) {
+    const start = (header as string).match(ADDR)?.[1];
+    if (start === undefined) {
+      throw new Error(
+        `FantAMS wrote a fragment without addr= for ${source}: ${header}`,
+      );
+    }
     let address = Number(start);
+    const bank = Number((header as string).match(BANK)?.[1] ?? -1);
+    const where = bank < 0 ? {} : { bank };
     // The block that the next data line extends; a gap ends it.
-    let block: { address: number; bytes: number[] } | undefined;
+    let block: (Block & { bytes: number[] }) | undefined;
     for (const line of (lines as string).split("\n")) {
       const [kind, ...fields] = line.trim().split(" ");
       if (kind === "data") {
         const [, ...written] = fields; // after the site of the line
         if (block === undefined && written.length > 0) {
-          block = { address, bytes: [] };
+          block = { address, bytes: [], ...where };
           blocks.push(block);
         }
         block?.bytes.push(...written.map((byte) => Number.parseInt(byte, 16)));

@@ -1,5 +1,6 @@
 import { type ConfigurationFile, loadSettings } from "./configuration-file.ts";
 import { isWholeIn } from "./cpu/index.ts";
+import { bankBytes } from "./ram-banks.ts";
 import { type LoadedProgram, type Run, type RunOptions, run } from "./run.ts";
 
 export interface Program {
@@ -18,7 +19,7 @@ export interface MemoryRange {
 /** Overrides the configuration file for one test file. */
 export type LoadProgramOptions = ConfigurationFile;
 
-/** Assembles the source file of the configuration file, or the test file's, and loads it at its real addresses into 64 KB of memory. */
+/** Assembles the source file of the configuration file, or the test file's, and loads it at its real addresses into 64 KB of memory and the 6128's banks 4 to 7. */
 export async function loadProgram(
   options: LoadProgramOptions = {},
 ): Promise<Program> {
@@ -27,7 +28,11 @@ export async function loadProgram(
   const assembly = await assembler.assemble(source, root);
   const memory = new Uint8Array(0x10000);
   const occupied = new Uint8Array(0x10000);
+  const banks = bankBytes(assembly.blocks);
   for (const block of assembly.blocks) {
+    if (block.bank !== undefined) {
+      continue;
+    }
     memory.set(block.bytes, block.address);
     occupied.fill(1, block.address, block.address + block.bytes.length);
   }
@@ -65,6 +70,7 @@ export async function loadProgram(
 
   const loaded: LoadedProgram = {
     bytes: memory,
+    banks,
     sp,
     nopLimit,
     portMask,
