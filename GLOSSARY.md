@@ -74,5 +74,5 @@ What the 6128 shows at each 16 KB of the CPU's 64 KB, selected by a **Port write
 _Avoid_: Memory mode, mapping
 
 **RAM bank**:
-One of the banks 4 to 7 of a CPC 6128, 16 KB each, which the **RAM configuration** `#C4` to `#C7` shows at `#4000`-`#7FFF` in place of the main 64 KB. The **Program** can store bytes in it; each **Run** starts in `#C0`, from the banks as the Program loaded them. A byte written in a bank keeps its **Write time** there.
+One of the banks 4 to 7 of a CPC 6128, 16 KB each, which the **RAM configuration** `#C4` to `#C7` shows at `#4000`-`#7FFF` in place of the main 64 KB. The **Program** can store bytes in it; each **Run** starts in `#C0`, from the banks as the Program loaded them. A test can write bytes in a bank before the Run and read a bank after it, shown or hidden. A byte written in a bank keeps its **Write time** there.
 _Avoid_: Page, extra RAM

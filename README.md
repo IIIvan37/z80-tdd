@@ -2,7 +2,7 @@
 
 Write the Z80 assembly of an Amstrad CPC project test-first. Each Vitest test runs a Routine of your real project on an emulated Z80, then checks the registers, flags, memory and duration in NOPs it leaves behind.
 
-> **Status:** 0.5.0, published as a GitHub release, not on npm. Registers, flags, memory, the 6128 RAM banks, Write times, NOP counts, the NOP limit, ports, Stubs, RASM, FantAMS and the configuration file work. [example/](example/) is a small CPC project tested with each of them. See [Limits](#limits) for what z80-tdd does not do yet.
+> **Status:** 0.5.0, published as a GitHub release, not on npm. Registers, flags, memory, the 6128 RAM banks and the test's access to them, Write times, NOP counts, the NOP limit, ports, Stubs, RASM, FantAMS and the configuration file work. [example/](example/) is a small CPC project tested with each of them. See [Limits](#limits) for what z80-tdd does not do yet.
 
 ## What a test looks like
 
@@ -124,7 +124,7 @@ export default defineConfig({
 |---|---|
 | `registers` | Any register but PC, which starts at the label: `{ a: 7, hl: 0xc000, ixh: 1, afPrime: 0 }` |
 | `flags` | Bits of F, after `registers`: `{ c: true, z: false }` |
-| `memory` | Bytes at a label or an address: `[{ at: "table", bytes: [1, 2] }, { at: 0x5000, bytes: [3] }]` |
+| `memory` | Bytes at a label or an address: `[{ at: "table", bytes: [1, 2] }, { at: 0x5000, bytes: [3] }]`; in a RAM bank with `bank`: `{ at: 0x4000, bytes: [4], bank: 5 }` |
 | `nopLimit` | The longest the Run may last, in NOPs |
 | `ports` | What each `IN` returns, by port: values in order, or a function (see below) |
 | `portMask` | The bits of a port address a Port read matches on |
@@ -137,6 +137,7 @@ export default defineConfig({
 | `nopsWithCall` | `nops` plus the 5 NOPs of the `CALL` that enters the Routine |
 | `memoryChanges` | Each byte the Run changed, as `{ address, before, after }`, except the stack the Routine used; at `#4000`-`#7FFF`, in the bank shown at the end |
 | `memory(at, length)` | The bytes at a label or an address once the Routine has returned, with the bank shown at the end at `#4000` |
+| `bankMemory(bank, at, length)` | The bytes at a label or an address of bank 4 to 7 once the Routine has returned, whether it left the bank shown or hidden |
 | `writeTimes(at, length)` | The Write time of each byte at a label or an address: the NOPs at the end of the instruction or Stub call that last wrote it, stack included, or `undefined` if nothing wrote it; at `#4000`-`#7FFF`, in the bank shown at the end |
 | `portWrites` | Each `OUT`, in order, as `{ address, value }` with the full 16-bit port address |
 | `stubCalls` | Each call to a Stub, in order, as `{ at, registers }`: the Stub's `at` and the registers as PC reached it |
@@ -171,7 +172,16 @@ const run = program.run("draw_left_sprite");
 expect(run.portWrites).toContainEqual({ address: 0x7fc5, value: 0xc5 });
 ```
 
-Each Run starts from the banks as the Program loaded them; a bank the Program put no byte in holds zeros. The `memory` option writes into the main 64 KB. `memory()`, `memoryChanges` and a Stub's `effect` see the 64 KB the CPU sees: at `#4000`-`#7FFF`, the bank shown at that moment. The Memory changes compare that bank with what the same bank held before the Run. A Write time stays with the byte written, in its bank: `writeTimes()` gives the Write times of the bytes `memory()` gives, and a write in a bank hidden at the end has no Write time at `#4000`-`#7FFF`. z80-tdd has no option to start a Run with a bank shown, and no way to read the bytes or the Write times of a bank the Routine left hidden.
+Each Run starts from the banks as the Program loaded them; a bank the Program put no byte in holds zeros. The `memory` option writes into the main 64 KB, or into the bank its `bank` names, at `#4000`-`#7FFF`. `memory()`, `memoryChanges` and a Stub's `effect` see the 64 KB the CPU sees: at `#4000`-`#7FFF`, the bank shown at that moment. The Memory changes compare that bank with what the same bank held before the Run, the test's bytes included. `bankMemory()` reads a bank once the Routine has returned, whether it left the bank shown or hidden. A Write time stays with the byte written, in its bank: `writeTimes()` gives the Write times of the bytes `memory()` gives, and a write in a bank hidden at the end has no Write time at `#4000`-`#7FFF`. z80-tdd has no option to start a Run with a bank shown, and no way to read the Write times of a bank the Routine left hidden.
+
+```ts
+// copy_background: shows bank 4 by #7FC4, copies the screen byte at #C000 to #4000, then shows #C0 again
+const run = program.run("copy_background", { memory: [{ at: 0xc000, bytes: [0x5a] }] });
+expect(run.bankMemory(4, 0x4000)).toEqual([0x5a]);
+
+// draw_vine: reads that copy in bank 4
+program.run("draw_vine", { memory: [{ at: 0x4000, bytes: [0x5a], bank: 4 }] });
+```
 
 A Routine that returns with a bank shown and its SP in `#4000`-`#7FFF` reads its return address from that bank, as the 6128 does: the Run then goes on from that address, and usually reaches its NOP limit.
 

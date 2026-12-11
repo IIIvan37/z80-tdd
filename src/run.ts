@@ -2,6 +2,7 @@ import {
   ADDRESS_TAKES,
   BYTE_TAKES,
   type Cpu,
+  checkByte,
   checkRegisters,
   createCpu,
   disassemble,
@@ -99,6 +100,8 @@ export type LabelOrAddress = string | number;
 export interface MemoryWrite {
   readonly at: LabelOrAddress;
   readonly bytes: readonly number[];
+  /** A RAM bank, 4 to 7, to write in at #4000-#7FFF, whatever it shows; the main 64 KB by default. */
+  readonly bank?: number;
 }
 
 export interface Run {
@@ -119,6 +122,12 @@ export interface Run {
   readonly stubCalls: readonly StubCall[];
   /** The `length` bytes at a label or an address once the Routine has returned, with the bank it left shown at #4000. */
   memory(at: LabelOrAddress, length?: number): readonly number[];
+  /** The `length` bytes at a label or an address of a RAM bank, 4 to 7, once the Routine has returned, whether it left the bank shown or hidden. */
+  bankMemory(
+    bank: number,
+    at: LabelOrAddress,
+    length?: number,
+  ): readonly number[];
   /**
    * The Write time of each of the `length` bytes at a label or an address: the NOPs of the Run at the end
    * of the instruction or Stub call that last wrote it, even with the value it held and on the stack;
@@ -212,8 +221,12 @@ export function run(
   const callerSp = options.registers?.sp ?? loaded.sp;
   const sp = (callerSp - 2) & 0xffff;
   const returnAddressAt = pushSentinel(memory, loaded, sp);
-  for (const { at, bytes } of options.memory ?? []) {
-    writeBytes(memory, toAddress(at), bytes, returnAddressAt);
+  for (const { at, bytes, bank } of options.memory ?? []) {
+    if (bank === undefined) {
+      writeBytes(memory, toAddress(at), bytes, returnAddressAt);
+    } else {
+      banks.writeBefore(bank, toAddress(at), bytes);
+    }
   }
   let nops = 0;
   const stubMemory: StubMemory = {
@@ -284,6 +297,7 @@ export function run(
   const registers = Object.freeze(cpu.registers());
   // The CPU's memory lives on in its WebAssembly instance; the result keeps a copy.
   const final = memory.slice();
+  banks.end(final);
   return Object.freeze({
     registers,
     flags: Object.freeze(flagsOf(registers.f)),
@@ -298,6 +312,8 @@ export function run(
     stubCalls: Object.freeze(stubs.calls),
     memory: (at: LabelOrAddress, length = 1) =>
       bytesAt(final, toAddress(at), length),
+    bankMemory: (bank: number, at: LabelOrAddress, length = 1) =>
+      banks.read(bank, toAddress(at), length),
     writeTimes: (at: LabelOrAddress, length = 1) =>
       writeTimes.at(toAddress(at), length),
   });
@@ -737,11 +753,7 @@ function writeBytes(
 ): void {
   for (const [i, byte] of bytes.entries()) {
     const address = (start + i) & 0xffff;
-    if (!isByte(byte)) {
-      throw new Error(
-        `The byte at ${hex(address)} cannot be ${byte}: it takes ${BYTE_TAKES}`,
-      );
-    }
+    checkByte(byte, hex(address));
     if (returnAddressAt.includes(address)) {
       throw new Error(
         `The bytes written at ${hex(start)} would overwrite the return address pushed at ${hex(returnAddressAt[0])}; set another SP`,
