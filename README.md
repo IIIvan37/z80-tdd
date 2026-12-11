@@ -2,7 +2,7 @@
 
 Write the Z80 assembly of an Amstrad CPC project test-first. Each Vitest test runs a Routine of your real project on an emulated Z80, then checks the registers, flags, memory and duration in NOPs it leaves behind.
 
-> **Status:** 0.4.0, published as a GitHub release, not on npm. Registers, flags, memory, Write times, NOP counts, the NOP limit, ports, Stubs, RASM, FantAMS and the configuration file work. [example/](example/) is a small CPC project tested with each of them. See [Limits](#limits) for what z80-tdd does not do yet.
+> **Status:** 0.5.0, published as a GitHub release, not on npm. Registers, flags, memory, the 6128 RAM banks, Write times, NOP counts, the NOP limit, ports, Stubs, RASM, FantAMS and the configuration file work. [example/](example/) is a small CPC project tested with each of them. See [Limits](#limits) for what z80-tdd does not do yet.
 
 ## What a test looks like
 
@@ -68,10 +68,10 @@ describe("clear_buffer", () => {
 
 z80-tdd needs Node.js 24 or later and Vitest.
 
-1. Add z80-tdd and Vitest to the CPC project, as dev dependencies. z80-tdd comes from the tarball of [its GitHub release](https://github.com/IIIvan37/z80-tdd/releases/tag/v0.4.0):
+1. Add z80-tdd and Vitest to the CPC project, as dev dependencies. z80-tdd comes from the tarball of [its GitHub release](https://github.com/IIIvan37/z80-tdd/releases/tag/v0.5.0):
 
    ```sh
-   pnpm add -D https://github.com/IIIvan37/z80-tdd/releases/download/v0.4.0/z80-tdd-0.4.0.tgz vitest
+   pnpm add -D https://github.com/IIIvan37/z80-tdd/releases/download/v0.5.0/z80-tdd-0.5.0.tgz vitest
    ```
 
 2. Install the Assembler of the project, then put it on the PATH:
@@ -255,7 +255,7 @@ A NOP is the CPC unit of time: one microsecond. The CPC stretches each memory ac
 
 - `loadProgram()` loads the Program in 64 KB of RAM and the 6128's banks 4 to 7: no ROM, no firmware, no video, no other RAM configuration. Replace a firmware call with a Stub.
 - The Run executes no interrupt. A Routine that waits for one, such as a `HALT`, reaches its NOP limit.
-- Port writes stay raw, as a port address and a value. z80-tdd does not decode them into CRTC registers or Gate Array commands.
+- Port writes stay raw, as a port address and a value. Apart from a RAM configuration, z80-tdd does not decode them into CRTC registers or Gate Array commands.
 - RASM and FantAMS are the only Assemblers. A test file is TypeScript run by Vitest: there is no standalone runner and no code coverage of Routines.
 
 ## Developing z80-tdd

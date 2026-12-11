@@ -5,16 +5,17 @@
 
 ## Où on en est
 
-La version 0.4.0 est publiée comme GitHub release, avec son tarball : <https://github.com/IIIvan37/z80-tdd/releases/tag/v0.4.0>.
-Elle apporte les Write times (`Run.writeTimes`, PR #14) et le compteur de T-states (`Cpu.elapsedTStates`, PR #13).
-Les précédentes : 0.1.0 (2026-10-24), 0.1.1 (2026-11-08, PR #5), 0.2.0 (2026-11-12, PR #9), 0.3.0 (2026-11-27, PR #12).
+La version 0.5.0 est publiée comme GitHub release, avec son tarball : <https://github.com/IIIvan37/z80-tdd/releases/tag/v0.5.0>.
+Elle apporte les banques 4 à 7 du 6128, affichées par les Port writes du Routine (ADR 0011, PR #16).
+Les précédentes : 0.1.0 (2026-10-24), 0.1.1 (2026-11-08, PR #5), 0.2.0 (2026-11-12, PR #9), 0.3.0 (2026-11-27, PR #12),
+0.4.0 (2026-12-10, PR #14 et #13).
 z80-tdd n'est pas sur npm (ADR 0009) : un projet CPC l'installe par l'URL du tarball, et l'exemple passe ainsi dans un projet neuf.
 Le dépôt GitHub est public depuis le 2026-10-23. Il a été recréé avec un historique réécrit : les PR #1 à #10 des rapports du 2026-10-23
 appartenaient à l'ancien dépôt, supprimé.
 Deux Assemblers : RASM et `fantamsAssembler()`, qui lit le `.fo` (ADR 0010). Un source absent échoue avant l'Assembler.
 Un nom qui correspond à plusieurs labels, casse ignorée, échoue pour tout Assembler (ADR 0006).
 La durée d'un pas reste lue dans la table de Madram (ADR 0002). `pnpm test:core` la compare à l'horloge de cell80 : 18 écarts connus.
-Gate local vert : 2 042 tests, plus 6 dans l'exemple ; `pnpm test:core` vert (3 209).
+Gate local vert : 2 089 tests, plus 6 dans l'exemple ; `pnpm test:core` vert (3 209).
 La CI GitHub ne tourne qu'au merge dans `main`, hors Markdown seul.
 Le dépôt public `IIIvan37/z80-tdd-sorts` emploie encore z80-tdd 0.1.0 par son tarball. Il porte sept articles livrés, de `intro` à `strcmp`.
 Modules : [docs/MODULES.md](MODULES.md), règles : [CODING_STANDARDS.md](../CODING_STANDARDS.md),
@@ -53,3 +54,4 @@ Cadrer l'étape suivante avec l'utilisateur : aucune n'est prévue.
 - 2026-11-12 · **follow-ups** : PR #7 (pas de npm), source absent, EQU signé, `nops.ts` contre l'horloge cell80, revue, PR #8.
 - 2026-11-12 · **release 0.2.0** : PR #9, release `v0.2.0` et son tarball, vérifié dans un projet neuf.
 - 2026-12-10 · **release 0.4.0** : Write times (PR #14) pour les tests de course au faisceau, après les T-states (PR #13).
+- 2026-12-11 · **release 0.5.0** : banques 4 à 7 du 6128 (PR #16), Write time par octet physique, `bank=` de FantAMS lu à part.
