@@ -19,3 +19,4 @@ Since 0.5.0, the Program loads the banks 4 to 7 from the Assembler's blocks, and
 - A Write time stays with the byte written: the Run records it in the bank shown at that moment. `writeTimes()` gives the Write times of the bytes `memory()` gives, and a write in a bank hidden at the end has none there.
 - A Routine that returns with a bank shown and its SP in `#4000`-`#7FFF` reads its return address from that bank, as the 6128 does. The Run goes on from there and usually reaches its NOP limit.
 - The RASM adapter does not read banks yet: it saves the main 64 KB only.
+- From 0.5.1, a test writes bytes in a bank by the `memory` option with `bank`, and reads a bank after the Run by `bankMemory()`, shown or hidden. Without them, a test of a routine that reads or fills a bank needed a Stub at the right place, or code of its own to copy the bytes (twillight, 2026-12-11). The Write times of a hidden bank stay out of reach.
