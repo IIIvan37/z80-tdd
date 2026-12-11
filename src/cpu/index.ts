@@ -11,6 +11,7 @@ export {
 export {
   ADDRESS_TAKES,
   BYTE_TAKES,
+  checkByte,
   hex,
   isAddress,
   isByte,

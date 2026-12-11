@@ -16,6 +16,15 @@ export function isByte(value: unknown): value is number {
   return isWholeIn(value, 0, 0xff);
 }
 
+/** Fails unless `value`, for the byte at `where`, is a byte. */
+export function checkByte(value: unknown, where: string): void {
+  if (!isByte(value)) {
+    throw new Error(
+      `The byte at ${where} cannot be ${value}: it takes ${BYTE_TAKES}`,
+    );
+  }
+}
+
 export function isWholeIn(
   value: unknown,
   min: number,

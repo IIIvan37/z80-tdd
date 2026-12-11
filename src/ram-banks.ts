@@ -1,5 +1,5 @@
 import type { Block } from "./assembler/index.ts";
-import { BYTE_TAKES, hex, isByte } from "./cpu/index.ts";
+import { checkByte, hex, isWholeIn } from "./cpu/index.ts";
 
 // The 6128 shows one of its banks 4 to 7 at #4000-#7FFF, by RAM configurations #C4 to #C7.
 const WINDOW = 0x4000;
@@ -8,6 +8,14 @@ const FIRST_BANK = 4;
 const LAST_BANK = 7;
 /** The main 64 KB, shown at #4000-#7FFF by RAM configuration #C0, among the bank numbers. */
 export const MAIN_RAM = 0;
+
+/** Whether `length` bytes from `address` lie in the window #4000-#7FFF. */
+function inWindow(address: number, length: number): boolean {
+  return (
+    isWholeIn(length, 0, WINDOW_END - WINDOW) &&
+    isWholeIn(address, WINDOW, WINDOW_END - length)
+  );
+}
 
 /** The bytes of banks 4 to 7, 16 KB each, as the Program loads them: zeros where it put none. */
 export type BankBytes = ReadonlyMap<number, Uint8Array>;
@@ -28,7 +36,7 @@ export function bankBytes(blocks: readonly Block[]): BankBytes {
         `The Program stores bytes at ${hex(address)} of bank ${bank}: z80-tdd loads banks ${FIRST_BANK} to ${LAST_BANK}`,
       );
     }
-    if (address < WINDOW || address + bytes.length > WINDOW_END) {
+    if (!inWindow(address, bytes.length)) {
       throw new Error(
         `The Program stores ${bytes.length} bytes of bank ${bank} from ${hex(address)}: a bank shows at ${hex(WINDOW)}-${hex(WINDOW_END - 1)}`,
       );
@@ -62,6 +70,7 @@ export class RamBanks {
   private readonly saved = new Map<number, Uint8Array>();
   // Each bank as the Run starts: the Program's bytes, copied only for a bank the test writes in.
   private readonly start: Map<number, Uint8Array>;
+  private readonly copied = new Set<number>();
 
   /** Starts in configuration #C0. A bank holds what the Program loaded, and the test wrote, until the Routine first shows it. */
   constructor(
@@ -73,22 +82,22 @@ export class RamBanks {
 
   /** Writes `bytes` of the test from `address` of `bank` before the Run; fails outside banks 4 to 7 at #4000-#7FFF, or on a value that is not a byte. */
   writeBefore(bank: number, address: number, bytes: readonly number[]): void {
-    const held = this.checked("writes", bank, address, bytes.length);
-    const copy = held.slice();
+    let held = this.checked("writes", bank, address, bytes.length);
     for (const [i, byte] of bytes.entries()) {
-      if (!isByte(byte)) {
-        throw new Error(
-          `The byte at ${hex(address + i)} of bank ${bank} cannot be ${byte}: it takes ${BYTE_TAKES}`,
-        );
-      }
-      copy[address - WINDOW + i] = byte;
+      checkByte(byte, `${hex(address + i)} of bank ${bank}`);
     }
-    this.start.set(bank, copy);
+    // The Program's bytes serve every Run: copy them before the first write.
+    if (!this.copied.has(bank)) {
+      held = held.slice();
+      this.start.set(bank, held);
+      this.copied.add(bank);
+    }
+    held.set(bytes, address - WINDOW);
   }
 
-  /** Keeps aside what #4000-#7FFF shows once the Routine has returned, for `read`. */
-  end(): void {
-    this.saved.set(this.shown, this.memory.slice(WINDOW, WINDOW_END));
+  /** Keeps aside what `final`, the memory once the Routine has returned, shows at #4000-#7FFF, for `read`. */
+  end(final: Uint8Array): void {
+    this.saved.set(this.shown, final.subarray(WINDOW, WINDOW_END));
   }
 
   /** The `length` bytes from `address` of `bank` once the Run has ended, shown or hidden; fails outside banks 4 to 7 at #4000-#7FFF. */
@@ -113,13 +122,7 @@ export class RamBanks {
         `The test ${action === "writes" ? "writes in" : "reads"} bank ${bank}: z80-tdd loads banks ${FIRST_BANK} to ${LAST_BANK}`,
       );
     }
-    if (
-      !Number.isInteger(address) ||
-      !Number.isInteger(length) ||
-      length < 0 ||
-      address < WINDOW ||
-      address + length > WINDOW_END
-    ) {
+    if (!inWindow(address, length)) {
       throw new Error(
         `The test ${action} ${length} bytes of bank ${bank} from ${hex(address)}: a bank shows at ${hex(WINDOW)}-${hex(WINDOW_END - 1)}`,
       );

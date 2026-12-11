@@ -2,6 +2,7 @@ import {
   ADDRESS_TAKES,
   BYTE_TAKES,
   type Cpu,
+  checkByte,
   checkRegisters,
   createCpu,
   disassemble,
@@ -296,7 +297,7 @@ export function run(
   const registers = Object.freeze(cpu.registers());
   // The CPU's memory lives on in its WebAssembly instance; the result keeps a copy.
   const final = memory.slice();
-  banks.end();
+  banks.end(final);
   return Object.freeze({
     registers,
     flags: Object.freeze(flagsOf(registers.f)),
@@ -752,11 +753,7 @@ function writeBytes(
 ): void {
   for (const [i, byte] of bytes.entries()) {
     const address = (start + i) & 0xffff;
-    if (!isByte(byte)) {
-      throw new Error(
-        `The byte at ${hex(address)} cannot be ${byte}: it takes ${BYTE_TAKES}`,
-      );
-    }
+    checkByte(byte, hex(address));
     if (returnAddressAt.includes(address)) {
       throw new Error(
         `The bytes written at ${hex(start)} would overwrite the return address pushed at ${hex(returnAddressAt[0])}; set another SP`,
